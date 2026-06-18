@@ -1,0 +1,50 @@
+name: Build and Deploy Todo List
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le code
+        uses: actions/checkout@v4
+
+      - name: Construire l'image Docker
+        run: |
+          docker build -t todo-list-app:latest .
+
+      - name: Exporter l'image Docker
+        run: |
+          docker save todo-list-app:latest | gzip > todo-list-app.tar.gz
+
+      - name: Preparer la cle SSH
+        run: |
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ec2_key
+          chmod 600 ec2_key
+
+      - name: Copier l'image Docker sur EC2
+        run: |
+          scp -o StrictHostKeyChecking=no -i ec2_key todo-list-app.tar.gz ec2-user@${{ secrets.EC2_HOST }}:/home/ec2-user/todo-list-app.tar.gz
+
+      - name: Deployer le conteneur sur EC2
+        run: |
+          ssh -o StrictHostKeyChecking=no -i ec2_key ec2-user@${{ secrets.EC2_HOST }} << EOF
+            sudo systemctl start docker
+
+            gunzip -c /home/ec2-user/todo-list-app.tar.gz | sudo docker load
+
+            sudo docker stop todo-list-app || true
+            sudo docker rm todo-list-app || true
+
+            sudo docker run -d \
+              --name todo-list-app \
+              --restart always \
+              -p 3000:3000 \
+              -e MYSQL_HOST="${{ secrets.RDS_HOST }}" \
+              -e MYSQL_USER="${{ secrets.DB_USERNAME }}" \
+              -e MYSQL_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+              -e MYSQL_DB="todos" \
+              todo-list-app:latest
+          EOF
