@@ -1,0 +1,15 @@
+todo-ec2-key
+terraform/terraform.tfvars
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+
+# SSH keys
+todo-ec2-key
+todo-ec2-key.pub
